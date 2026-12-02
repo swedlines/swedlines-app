@@ -1,12 +1,7 @@
 name: Ingest
 on:
-  schedule:
-    # Daytime: every 15 minutes.
-    - cron: "7,22,37,52 6-22 * * *"
-    # Night: 23:00 UTC
-    - cron: "7 23 * * *"
-    # Night: 00:00 to 05:00 UTC
-    - cron: "7 0-5 * * *"
+  # No `schedule:` trigger: GitHub's cron is too unreliable here. An external scheduler
+  # starts this workflow via the dispatch API (see scripts/trigger-ingest.sh).
   workflow_dispatch:
 concurrency:
   group: ingest
