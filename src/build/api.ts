@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { SourcesConfig } from "../config/sources.ts";
 import { enabledSources } from "../config/sources.ts";
 import { type Article, articleSchema } from "../model/article.ts";
@@ -98,10 +99,32 @@ export function rankTopStories(all: Article[], state: StoriesState | null, now: 
   return out.slice(0, TOP_COUNT);
 }
 
-async function writeJson(root: string, rel: string, data: unknown): Promise<void> {
+async function writeJson(
+  root: string,
+  rel: string,
+  data: { generated_at: string } & Record<string, unknown>,
+  preserveTimestamp: boolean,
+): Promise<void> {
   const abs = join(root, rel);
+  const json = `${JSON.stringify(data, null, 2)}\n`;
+  if (preserveTimestamp) {
+    try {
+      const previous = JSON.parse(await readFile(abs, "utf8"));
+      if (
+        typeof previous?.generated_at === "string" &&
+        isDeepStrictEqual({ ...previous, generated_at: data.generated_at }, JSON.parse(json))
+      ) {
+        return;
+      }
+    } catch (err) {
+      // A missing or malformed response can be regenerated from the article store.
+      if (!(err instanceof SyntaxError) && (err as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw err;
+      }
+    }
+  }
   await mkdir(join(abs, ".."), { recursive: true });
-  await writeFile(abs, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await writeFile(abs, json, "utf8");
 }
 
 export interface BuildApiResult {
@@ -122,8 +145,8 @@ export async function buildApi(opts: {
   const all = await loadAllArticles(opts.store);
   const sources = enabledSources(opts.config);
   let files = 0;
-  const put = async (rel: string, data: unknown) => {
-    await writeJson(opts.publicDir, join(API_PREFIX, rel), data);
+  const put = async (rel: string, data: { generated_at: string } & Record<string, unknown>) => {
+    await writeJson(opts.publicDir, join(API_PREFIX, rel), data, rel !== "status.json");
     files++;
   };
 

@@ -186,7 +186,7 @@
       about_link: "About Swedlines",
       loading: "Loading headlines…", empty: "No headlines.", load_error: "Could not load headlines. Please try again later.",
       status_updated: "Updated {time}", status_checked: "checked {time}", status_unknown: "Update time unknown",
-      stale_notice: "These headlines were last updated {time}. The feed has not refreshed recently, so newer stories may be missing.",
+      stale_notice: "The news feed was last checked {time}. The feed has not refreshed recently, so newer stories may be missing.",
       refresh_failed: "Refresh failed. Showing the headlines from {time}.",
       refresh_failed_unknown: "Refresh failed. Showing the previously loaded headlines.",
       untranslated: "not yet translated",
@@ -215,7 +215,7 @@
       about_link: "Om Swedlines",
       loading: "Laddar rubriker…", empty: "Inga rubriker.", load_error: "Rubrikerna kunde inte laddas. Försök igen senare.",
       status_updated: "Uppdaterad {time}", status_checked: "kontrollerad {time}", status_unknown: "Uppdateringstid okänd",
-      stale_notice: "Rubrikerna uppdaterades senast {time}. Flödet har inte uppdaterats på ett tag, så nyare nyheter kan saknas.",
+      stale_notice: "Nyhetsflödet kontrollerades senast {time}. Flödet har inte uppdaterats på ett tag, så nyare nyheter kan saknas.",
       refresh_failed: "Uppdateringen misslyckades. Visar rubrikerna från {time}.",
       refresh_failed_unknown: "Uppdateringen misslyckades. Visar de senast laddade rubrikerna.",
       untranslated: "inte översatt än",
@@ -399,6 +399,7 @@
   // Freshness. generatedAt comes from the feed (api/v1/latest.json generated_at), never from the
   // browser clock, so a manual refresh of unchanged data does not look like a new update.
   const STALE_MS = 45 * 60 * 1000;
+  let builtAt = null; // Last successful site build, even when headlines did not change
   let generatedAt = null; // Date, or null when the feed has no valid timestamp
   let lastChecked = null; // Date of the last fetch attempt (success or failure)
   let lastFailed = false;
@@ -413,17 +414,18 @@
     refreshBtn.title = `${t("refresh_label")} · ${text}`;
     let msg = "";
     if (lastFailed && data) msg = generatedAt ? fmt("refresh_failed", { time: when(generatedAt) }) : t("refresh_failed_unknown");
-    else if (generatedAt && Date.now() - generatedAt > STALE_MS) msg = fmt("stale_notice", { time: when(generatedAt) });
+    else if (builtAt && Date.now() - builtAt > STALE_MS) msg = fmt("stale_notice", { time: when(builtAt) });
     notice.textContent = msg;
     notice.hidden = !msg;
   }
 
   const getJson = url => fetch(url, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
   async function fetchAll() {
-    const [latest, src, topData] = await Promise.all([
+    const [latest, src, topData, buildStatus] = await Promise.all([
       getJson("api/v1/latest.json"),
       getJson("api/v1/sources.json"),
       view === "top" ? getJson("api/v1/top.json") : Promise.resolve(null),
+      getJson("api/v1/status.json").catch(() => null),
     ]);
     if (!latest || !Array.isArray(latest.items)) throw new Error("bad feed");
     if (topData) {
@@ -432,6 +434,7 @@
     }
     data = latest;
     generatedAt = parseTs(latest.generated_at);
+    builtAt = parseTs(buildStatus?.generated_at) || builtAt || generatedAt;
     sources = Object.fromEntries(src.sources.map(s => [s.key, s.name]));
     if (sourceSel.options.length === 1) {
       for (const s of src.sources) {

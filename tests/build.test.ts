@@ -75,6 +75,30 @@ describe("buildApi + buildSite", () => {
     const status = await read("status.json");
     expect(status).toMatchObject({ articles: report.written, translated: 0 });
 
+    const stablePaths = [
+      "latest.json",
+      "top.json",
+      `days/${days.days[0].date}.json`,
+      "sources/svt/latest.json",
+      "categories/economy/latest.json",
+    ];
+    const readStableFiles = () =>
+      Promise.all(stablePaths.map((rel) => readFile(join(publicDir, "api/v1", rel), "utf8")));
+    const originalFiles = await readStableFiles();
+    const later = new Date("2026-11-14T12:15:00Z");
+    await buildApi({ store, config, publicDir, now: later });
+    expect(await readStableFiles()).toEqual(originalFiles);
+    expect((await read("status.json")).generated_at).toBe("2026-11-14T13:15:00+01:00");
+
+    const article = latest.items[0];
+    const updatedTitle = `${article.sv.title} (uppdaterad)`;
+    await store.write({ ...article, sv: { ...article.sv, title: updatedTitle } });
+    await buildApi({ store, config, publicDir, now: later });
+    expect(await read("latest.json")).toMatchObject({
+      generated_at: "2026-11-14T13:15:00+01:00",
+    });
+    expect((await read("latest.json")).items[0].sv.title).toBe(updatedTitle);
+
     const site = await buildSite({
       publicDir,
       appRoot: process.cwd(),
