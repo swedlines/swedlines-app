@@ -55,7 +55,7 @@ Commands:
   build              Generate docs/ (static API + site) from the content repo
     --content <dir>    Path to the content repo checkout (default: content-repo)
     --domain <host>    Write a CNAME file for GitHub Pages (or SWEDLINES_DOMAIN env)
-    --top-tab          Show the Top tab on the front page (or SWEDLINES_TOP_TAB=1)
+    --top-tab          Show the Top tab (default, set SWEDLINES_TOP_TAB=0 to hide)
   serve              Serve <content>/docs locally for preview
     --port <n>         Port (default: 8787)
 `;
@@ -308,7 +308,7 @@ async function buildCommand(args: string[]): Promise<number> {
       content: { type: "string", default: "content-repo" },
       file: { type: "string", default: "sources.yaml" },
       domain: { type: "string", default: process.env.SWEDLINES_DOMAIN },
-      "top-tab": { type: "boolean", default: process.env.SWEDLINES_TOP_TAB === "1" },
+      "top-tab": { type: "boolean", default: process.env.SWEDLINES_TOP_TAB !== "0" },
     },
   });
   const config = await loadSources(values.file);

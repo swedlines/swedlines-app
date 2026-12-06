@@ -89,7 +89,7 @@ export async function buildSite(opts: {
   config?: SourcesConfig | undefined;
   /** Shown in every footer, e.g. { version: "0.1.0", commit: "3ee85ea" }. */
   version?: { version: string; commit?: string | undefined } | undefined;
-  /** Show the Top tab to everyone. Without it the Top view is only reachable at /#top. */
+  /** Set false to hide the Top tab outside the /#top preview. */
   topTab?: boolean | undefined;
 }): Promise<string[]> {
   const written: string[] = [];
@@ -99,8 +99,8 @@ export async function buildSite(opts: {
     written.push("CNAME");
   }
   const index = stamp(await readFile(join(here, "templates", "index.html"), "utf8")).replace(
-    'data-top-tab="off"',
-    `data-top-tab="${opts.topTab ? "on" : "off"}"`,
+    'data-top-tab="on"',
+    `data-top-tab="${opts.topTab === false ? "off" : "on"}"`,
   );
   await writeFile(join(opts.publicDir, "index.html"), index, "utf8");
   written.push("index.html");

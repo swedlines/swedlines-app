@@ -75,7 +75,7 @@ jobs:
         env:
           # Set this repository variable to swedlines.com once DNS points at GitHub Pages.
           SWEDLINES_DOMAIN: ${{ vars.SWEDLINES_DOMAIN }}
-          # Repository variable; set to 1 to show the Top tab to everyone (otherwise preview at /#top).
+          # Repository variable; set to 0 to hide the Top tab outside the /#top preview.
           SWEDLINES_TOP_TAB: ${{ vars.SWEDLINES_TOP_TAB }}
         run: npm run cli --silent -- build --content content-repo
       - name: Commit and push content

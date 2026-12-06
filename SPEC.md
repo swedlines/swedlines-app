@@ -332,7 +332,7 @@ As implemented (`src/pipeline/cluster.ts`, `rankTopStories` in `src/build/api.ts
 - A `cluster` step runs after translation on every ingest run. It takes articles from the last 24 hours that are not yet in a story. A word-stem overlap pass on the Swedish headlines finds up to 6 candidate earlier articles within 12 hours; only articles with candidates go to the model (same model as translation, effort low, structured output), which picks the matching candidate or none. Articles without candidates become single-article stories without a model call. A failed batch leaves its articles ungrouped for the next run.
 - Groupings live in the content repo at `state/stories.json` (story id = id of its first article; stories quiet for 3 days are dropped). Articles stay immutable.
 - Ranking: at least 2 distinct publishers and an article in the last 12 hours; sorted by publisher count, then newest article; top 30. The lead is the earliest article's own headline; Swedlines never writes headlines.
-- Front page: the Top tab is shown when the build gets `--top-tab` (repository variable `SWEDLINES_TOP_TAB=1`); otherwise the view is reachable only at `/#top` for preview.
+- Front page: the Top tab is shown by default alongside Latest. With `SWEDLINES_TOP_TAB=0`, the Top view is reachable only at `/#top` for preview.
 - Known limit: TT wire copy republished verbatim by several outlets counts once per outlet, so syndicated stories rank high.
 
 ## 9. Operations
