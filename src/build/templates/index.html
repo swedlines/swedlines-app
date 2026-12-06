@@ -130,6 +130,20 @@
         <button type="button" data-lang="both" aria-pressed="false" data-i18n="lang_both">Both</button>
       </fieldset>
       <select id="source" aria-label="Source" data-i18n-attrs="aria-label:source_label"><option value="" data-i18n="all_sources">All sources</option></select>
+      <select id="category" aria-label="Category" data-i18n-attrs="aria-label:category_label">
+        <option value="" data-i18n="all_categories">All categories</option>
+        <option value="general" data-i18n="category_general">General</option>
+        <option value="politics" data-i18n="category_politics">Politics</option>
+        <option value="economy" data-i18n="category_economy">Economy</option>
+        <option value="world" data-i18n="category_world">World</option>
+        <option value="sweden" data-i18n="category_sweden">Sweden</option>
+        <option value="sports" data-i18n="category_sports">Sports</option>
+        <option value="culture" data-i18n="category_culture">Culture</option>
+        <option value="science_tech" data-i18n="category_science_tech">Science &amp; technology</option>
+        <option value="crime" data-i18n="category_crime">Crime</option>
+        <option value="weather" data-i18n="category_weather">Weather</option>
+        <option value="other" data-i18n="category_other">Other</option>
+      </select>
       <span class="status sr-only" id="status" aria-live="polite"></span>
       <button type="button" class="refresh" id="refresh" title="Refresh headlines" aria-label="Refresh headlines" data-i18n-attrs="title:refresh_label,aria-label:refresh_label">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
@@ -177,6 +191,19 @@
   // Interface strings. "both" mode uses the English interface. {time} is substituted by fmt().
   const I18N = {
     en: {
+      category_label: "Category", all_categories: "All categories",
+      category_general: "General",
+      category_politics: "Politics",
+      category_economy: "Economy",
+      category_world: "World",
+      category_sweden: "Sweden",
+      category_sports: "Sports",
+      category_culture: "Culture",
+      category_science_tech: "Science & technology",
+      category_crime: "Crime",
+      category_weather: "Weather",
+      category_other: "Other",
+      filtered_empty: "No headlines match these filters.", top_filtered_empty: "No top stories match these filters.",
       lang_legend: "Language", lang_en: "English", lang_sv: "Svenska", lang_both: "Both",
       source_label: "Source", all_sources: "All sources", refresh_label: "Refresh headlines",
       kofi_short: "Fika for Swedlines", kofi_title: "Treat Swedlines to a fika on Ko-fi",
@@ -206,6 +233,19 @@
       privacy_link: "Privacy Policy",
     },
     sv: {
+      category_label: "Kategori", all_categories: "Alla kategorier",
+      category_general: "Allmänt",
+      category_politics: "Politik",
+      category_economy: "Ekonomi",
+      category_world: "Världen",
+      category_sweden: "Sverige",
+      category_sports: "Sport",
+      category_culture: "Kultur",
+      category_science_tech: "Vetenskap och teknik",
+      category_crime: "Brott",
+      category_weather: "Väder",
+      category_other: "Övrigt",
+      filtered_empty: "Inga rubriker matchar filtren.", top_filtered_empty: "Inga toppnyheter matchar filtren.",
       lang_legend: "Språk", lang_en: "English", lang_sv: "Svenska", lang_both: "Båda",
       source_label: "Källa", all_sources: "Alla källor", refresh_label: "Uppdatera rubrikerna",
       kofi_short: "Fika till Swedlines", kofi_title: "Bjud Swedlines på fika via Ko-fi",
@@ -237,6 +277,8 @@
   };
 
   const stream = document.getElementById("stream");
+  const categorySel = document.getElementById("category");
+  const categoryFeeds = new Map();
   const sourceSel = document.getElementById("source");
   const notice = document.getElementById("notice");
   const refreshBtn = document.getElementById("refresh");
@@ -259,6 +301,8 @@
     const saved = localStorage.getItem("lang");
     if (saved === "sv" || saved === "en" || saved === "both") lang = saved;
     source = localStorage.getItem("source") || "";
+    categorySel.value = localStorage.getItem("category") || "";
+    if (categorySel.selectedIndex < 0) categorySel.selectedIndex = 0;
   } catch {}
 
   const ui = () => (lang === "sv" ? "sv" : "en");
@@ -345,11 +389,16 @@
            `<span class="meta">${meta}</span>${sum}${orig}${extra || ""}</li>`;
   }
 
+  const latestFeed = () => categorySel.value ? categoryFeeds.get(categorySel.value) : data;
+  const activeFeed = () => view === "top" ? top : latestFeed();
+
   function renderLatest() {
-    if (!data) return;
+    const category = categorySel.value;
+    const feed = latestFeed();
+    if (!feed) return;
     const now = Date.now();
-    const items = data.items.filter(a => !source || a.source === source);
-    if (!items.length) { stream.innerHTML = `<p class="empty">${t("empty")}</p>`; return; }
+    const items = feed.items.filter(a => !source || a.source === source);
+    if (!items.length) { stream.innerHTML = `<p class="empty">${t(category || source ? "filtered_empty" : "empty")}</p>`; return; }
     const groups = new Map();
     for (const a of items) {
       const k = groupKey(new Date(a.published_at), now);
@@ -371,8 +420,10 @@
   function renderTop() {
     if (!top) return;
     const now = Date.now();
-    const stories = top.stories.filter(s => !source || s.sources.includes(source));
-    if (!stories.length) { stream.innerHTML = `<p class="empty">${t("top_empty")}</p>`; return; }
+    const category = categorySel.value;
+    const stories = top.stories.filter(s =>
+      (!category || s.lead.category === category) && (!source || s.sources.includes(source)));
+    if (!stories.length) { stream.innerHTML = `<p class="empty">${t(category || source ? "top_filtered_empty" : "top_empty")}</p>`; return; }
     let html = `<h2>${esc(t("top_h2"))}</h2><ul>`;
     for (const s of stories) {
       const seen = new Set([s.lead.source]);
@@ -412,23 +463,35 @@
     if (status.textContent !== text) status.textContent = text;
     refreshBtn.title = `${t("refresh_label")} · ${text}`;
     let msg = "";
-    if (lastFailed && data) msg = generatedAt ? fmt("refresh_failed", { time: when(generatedAt) }) : t("refresh_failed_unknown");
+    if (lastFailed && activeFeed()) msg = generatedAt ? fmt("refresh_failed", { time: when(generatedAt) }) : t("refresh_failed_unknown");
     else if (generatedAt && Date.now() - generatedAt > STALE_MS) msg = fmt("stale_notice", { time: when(generatedAt) });
     notice.textContent = msg;
     notice.hidden = !msg;
   }
 
-  const getJson = url => fetch(url, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
-  async function fetchAll() {
-    const [latest, src, topData] = await Promise.all([
+  const getJson = (url, missing) => fetch(url, { cache: "no-cache" }).then(r => {
+    if (r.status === 404 && missing) return missing;
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  });
+  let loadId = 0;
+  async function fetchAll(id) {
+    const category = categorySel.value;
+    const [latest, src, topData, categoryData] = await Promise.all([
       getJson("api/v1/latest.json"),
       getJson("api/v1/sources.json"),
-      view === "top" ? getJson("api/v1/top.json") : Promise.resolve(null),
+      view === "top" ? getJson("api/v1/top.json") : null,
+      view === "latest" && category ? getJson(`api/v1/categories/${category}/latest.json`, { items: [] }) : null,
     ]);
+    if (id !== loadId) return;
     if (!latest || !Array.isArray(latest.items)) throw new Error("bad feed");
     if (topData) {
       if (!Array.isArray(topData.stories)) throw new Error("bad top feed");
       top = topData;
+    }
+    if (categoryData) {
+      if (!Array.isArray(categoryData.items)) throw new Error("bad category feed");
+      categoryFeeds.set(category, categoryData);
     }
     data = latest;
     generatedAt = parseTs(latest.generated_at);
@@ -444,17 +507,21 @@
 
   // A failed refresh keeps the headlines already on screen; only the first load can leave the page empty.
   async function load() {
+    const id = ++loadId;
     refreshBtn.classList.add("busy");
     try {
-      await fetchAll();
-      lastFailed = false;
+      await fetchAll(id);
+      if (id === loadId) lastFailed = false;
     } catch {
+      if (id !== loadId) return;
       lastFailed = true;
-      if (!data) stream.innerHTML = `<p class="empty">${t("load_error")}</p>`;
+      if (!activeFeed()) stream.innerHTML = `<p class="empty">${t("load_error")}</p>`;
     } finally {
-      lastChecked = new Date();
-      refreshBtn.classList.remove("busy");
-      showStatus();
+      if (id === loadId) {
+        lastChecked = new Date();
+        refreshBtn.classList.remove("busy");
+        showStatus();
+      }
     }
   }
 
@@ -475,14 +542,25 @@
     render();
     track("source_filter_change", { publisher: source || "all" });
   });
+  categorySel.addEventListener("change", () => {
+    try { localStorage.setItem("category", categorySel.value); } catch {}
+    showView();
+  });
   refreshBtn.addEventListener("click", () => load());
+
+  function showView() {
+    if (activeFeed()) render();
+    else {
+      stream.innerHTML = `<p class="empty">${t("loading")}</p>`;
+      load();
+    }
+  }
 
   function setView(v) {
     if (v === view) return;
     view = v;
     showTabs();
-    if (view === "top" && !top) { stream.innerHTML = `<p class="empty">${t("loading")}</p>`; load(); }
-    else render();
+    showView();
   }
   for (const b of tabButtons) b.addEventListener("click", () => {
     const v = b.dataset.view;
