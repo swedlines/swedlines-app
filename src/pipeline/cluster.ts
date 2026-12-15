@@ -5,7 +5,7 @@ import type { Article } from "../model/article.ts";
 import { CLUSTER_PROMPT_VERSION, CLUSTER_SYSTEM_PROMPT } from "../prompts/cluster.ts";
 import { toStockholmIso } from "../util/time.ts";
 import type { ContentStore } from "./store.ts";
-import { DEFAULT_MODEL } from "./translate.ts";
+import { AnthropicAuthError, DEFAULT_MODEL } from "./translate.ts";
 
 /**
  * Story grouping (SPEC §8, Top view). Articles that report the same story are grouped into a
@@ -144,9 +144,7 @@ export function createAnthropicClusterer(opts: {
         },
       };
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) {
-        throw new Error("Anthropic authentication failed: set ANTHROPIC_API_KEY");
-      }
+      if (err instanceof Anthropic.AuthenticationError) throw AnthropicAuthError.from(err);
       if (err instanceof Anthropic.APIError) {
         return { ok: false, reason: `API error ${err.status}: ${err.message}` };
       }

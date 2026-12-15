@@ -11,6 +11,7 @@ import { commitAll, push } from "./pipeline/git.ts";
 import { commitMessage, ingest } from "./pipeline/ingest.ts";
 import { ContentStore } from "./pipeline/store.ts";
 import {
+  AnthropicAuthError,
   createAnthropicTranslator,
   DEFAULT_MODEL,
   exportPending,
@@ -58,7 +59,12 @@ Commands:
     --top-tab          Show the Top tab (default, set SWEDLINES_TOP_TAB=0 to hide)
   serve              Serve <content>/docs locally for preview
     --port <n>         Port (default: 8787)
+
+Exit codes: 0 ok, 1 failed, 2 usage error, 3 Anthropic API key rejected (translate, cluster)
 `;
+
+/** The Anthropic API rejected the key; the ingest workflow fails the run on this code. */
+const EXIT_AUTH_FAILED = 3;
 
 async function sourcesCommand(args: string[]): Promise<number> {
   const { values } = parseArgs({
@@ -374,4 +380,10 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2));
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (err) {
+  if (!(err instanceof AnthropicAuthError)) throw err;
+  console.error(`error: ${err.message}`);
+  process.exitCode = EXIT_AUTH_FAILED;
+}

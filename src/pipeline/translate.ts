@@ -38,6 +38,21 @@ export type BatchResult =
   | { ok: false; kind: "refusal"; reason: string }
   | { ok: false; kind: "error"; reason: string };
 
+/**
+ * The API rejected the key (expired, revoked or invalid). Every later call would fail too, so
+ * this is thrown rather than reported per batch; the CLI turns it into EXIT_AUTH_FAILED.
+ */
+export class AnthropicAuthError extends Error {
+  static from(err: InstanceType<typeof Anthropic.AuthenticationError>): AnthropicAuthError {
+    const reason = err.apiMessage ?? err.message;
+    const request = err.requestID ? ` (request ${err.requestID})` : "";
+    return new AnthropicAuthError(
+      `Anthropic API rejected ANTHROPIC_API_KEY: ${err.status} ${reason}${request}. ` +
+        "The key may be expired, revoked or mistyped.",
+    );
+  }
+}
+
 /** Translate one batch. Injected so tests never touch the network. */
 export type TranslateBatchFn = (batch: TranslateInput[]) => Promise<BatchResult>;
 
@@ -90,9 +105,7 @@ export function createAnthropicTranslator(opts: {
         },
       };
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) {
-        throw new Error("Anthropic authentication failed: set ANTHROPIC_API_KEY");
-      }
+      if (err instanceof Anthropic.AuthenticationError) throw AnthropicAuthError.from(err);
       if (err instanceof Anthropic.APIError) {
         return { ok: false, kind: "error", reason: `API error ${err.status}: ${err.message}` };
       }

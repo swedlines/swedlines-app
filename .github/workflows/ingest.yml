@@ -57,7 +57,12 @@ jobs:
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::warning::ANTHROPIC_API_KEY not set; skipping translation"
           else
-            npm run cli --silent -- translate --content content-repo || echo "::warning::translation step failed; items stay pending"
+            # Exit code 3: the API rejected the key. Keep going so content still publishes,
+            # then fail the run at the end so the outage is noticed.
+            npm run cli --silent -- translate --content content-repo || case $? in
+              3) echo "ANTHROPIC_KEY_REJECTED=1" >> "$GITHUB_ENV" ;;
+              *) echo "::warning::translation step failed; items stay pending" ;;
+            esac
           fi
       - name: Group stories for the Top view
         if: steps.gate.outputs.enabled == 'true'
@@ -68,7 +73,10 @@ jobs:
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::warning::ANTHROPIC_API_KEY not set; skipping story grouping"
           else
-            npm run cli --silent -- cluster --content content-repo || echo "::warning::story grouping failed; Top view keeps the previous groups"
+            npm run cli --silent -- cluster --content content-repo || case $? in
+              3) echo "ANTHROPIC_KEY_REJECTED=1" >> "$GITHUB_ENV" ;;
+              *) echo "::warning::story grouping failed; Top view keeps the previous groups" ;;
+            esac
           fi
       - name: Build static API and site
         if: steps.gate.outputs.enabled == 'true'
@@ -89,3 +97,8 @@ jobs:
           else
             echo "no changes"
           fi
+      - name: Fail if the Anthropic API key was rejected
+        if: env.ANTHROPIC_KEY_REJECTED == '1'
+        run: |
+          echo "::error::The Anthropic API rejected ANTHROPIC_API_KEY (reason in the Translate step log). New items were published untranslated; replace the key with 'gh secret set ANTHROPIC_API_KEY'."
+          exit 1
